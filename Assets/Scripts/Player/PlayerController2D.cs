@@ -10,11 +10,10 @@ namespace Voltage
         [SerializeField] private float jumpForce = 12f;
         [SerializeField] private Transform groundCheck;
         [SerializeField] private float groundCheckRadius = 0.15f;
-        [SerializeField] private LayerMask groundLayer;
+        [SerializeField] private LayerMask groundLayer = ~0;
 
         private Rigidbody2D body;
         private float horizontalInput;
-        private float stunTimer;
         private bool grounded;
         private bool jumpRequested;
 
@@ -25,25 +24,28 @@ namespace Voltage
 
         private void Update()
         {
-            stunTimer = Mathf.Max(0f, stunTimer - Time.deltaTime);
             grounded = groundCheck != null &&
                        Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
 
-            if (stunTimer > 0f || Keyboard.current == null)
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null)
             {
                 horizontalInput = 0f;
+                jumpRequested = false;
                 return;
             }
 
             horizontalInput = 0f;
-            if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed)
+            if (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed)
                 horizontalInput -= 1f;
-            if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed)
+            if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed)
                 horizontalInput += 1f;
 
-            if (grounded &&
-                (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame ||
-                 Keyboard.current.upArrowKey.wasPressedThisFrame))
+            bool jumpPressed = keyboard.spaceKey.wasPressedThisFrame ||
+                               keyboard.wKey.wasPressedThisFrame ||
+                               keyboard.upArrowKey.wasPressedThisFrame;
+
+            if (jumpPressed && grounded)
             {
                 jumpRequested = true;
             }
@@ -51,31 +53,21 @@ namespace Voltage
 
         private void FixedUpdate()
         {
-            Vector2 velocity = body.velocity;
-            velocity.x = stunTimer > 0f ? 0f : horizontalInput * moveSpeed;
+            Vector2 velocity = body.linearVelocity;
+            velocity.x = horizontalInput * moveSpeed;
 
-            if (jumpRequested && grounded && stunTimer <= 0f)
+            if (jumpRequested)
+            {
                 velocity.y = jumpForce;
+                jumpRequested = false;
+            }
 
-            jumpRequested = false;
-            body.velocity = velocity;
-        }
-
-        public void Stun(float duration)
-        {
-            if (duration <= stunTimer)
-                return;
-
-            stunTimer = duration;
-            horizontalInput = 0f;
-            jumpRequested = false;
+            body.linearVelocity = velocity;
         }
 
         private void OnDrawGizmosSelected()
         {
-            if (groundCheck == null)
-                return;
-
+            if (groundCheck == null) return;
             Gizmos.color = Color.yellow;
             Gizmos.DrawWireSphere(groundCheck.position, groundCheckRadius);
         }

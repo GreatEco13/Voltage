@@ -6,89 +6,59 @@ namespace Voltage
     public class CircuitSolver : MonoBehaviour
     {
         [SerializeField] private List<CircuitNode> nodes = new List<CircuitNode>();
-        [SerializeField] private List<WireSegment> wires = new List<WireSegment>();
 
-        public void RegisterWire(WireSegment wire)
+        private void Start()
         {
-            if (wire != null && !wires.Contains(wire))
-                wires.Add(wire);
+            Recalculate();
         }
 
         public void Recalculate()
         {
-            var allNodes = new List<CircuitNode>();
-            var nodeSet = new HashSet<CircuitNode>();
-
+            var wires = new HashSet<WireSegment>();
             foreach (CircuitNode node in nodes)
-                AddNode(node, allNodes, nodeSet);
-
-            foreach (WireSegment wire in wires)
             {
-                if (wire == null)
+                if (node == null)
                     continue;
 
-                AddNode(wire.EndpointA, allNodes, nodeSet);
-                AddNode(wire.EndpointB, allNodes, nodeSet);
-            }
-
-            var connectedWires = new Dictionary<CircuitNode, List<WireSegment>>();
-            foreach (CircuitNode node in allNodes)
-            {
-                node.SetPowerLevel(0f);
-                connectedWires.Add(node, new List<WireSegment>());
+                node.ResetPower();
+                foreach (WireSegment wire in node.ConnectedWires)
+                {
+                    if (wire != null)
+                        wires.Add(wire);
+                }
             }
 
             foreach (WireSegment wire in wires)
-            {
-                if (wire == null)
-                    continue;
+                wire.SetLive(false);
 
-                wire.SetPowerLevel(0f);
-                if (wire.EndpointA == null || wire.EndpointB == null ||
-                    !connectedWires.ContainsKey(wire.EndpointA) || !connectedWires.ContainsKey(wire.EndpointB))
-                    continue;
-
-                connectedWires[wire.EndpointA].Add(wire);
-                connectedWires[wire.EndpointB].Add(wire);
-            }
-
+            var visited = new HashSet<CircuitNode>();
             var queue = new Queue<CircuitNode>();
-            foreach (CircuitNode node in allNodes)
+            foreach (CircuitNode node in nodes)
             {
-                if (!node.IsPowerSource || node.SourcePower <= 0f)
-                    continue;
-
-                node.SetPowerLevel(node.SourcePower);
-                queue.Enqueue(node);
+                if (node != null && node.IsSource && node.IsPowered && visited.Add(node))
+                    queue.Enqueue(node);
             }
 
             while (queue.Count > 0)
             {
                 CircuitNode current = queue.Dequeue();
-                foreach (WireSegment wire in connectedWires[current])
+                foreach (WireSegment wire in current.ConnectedWires)
                 {
-                    CircuitNode next = wire.GetOtherEndpoint(current);
-                    if (next == null || current.PowerLevel <= next.PowerLevel)
+                    if (wire == null || !wire.ConnectsTo(current))
                         continue;
 
-                    next.SetPowerLevel(current.PowerLevel);
+                    CircuitNode next = wire.GetOtherNode(current);
+                    if (next == null)
+                        continue;
+
+                    wire.SetLive(true);
+                    if (!visited.Add(next))
+                        continue;
+
+                    next.SetPowered(current.Voltage);
                     queue.Enqueue(next);
                 }
             }
-
-            foreach (WireSegment wire in wires)
-            {
-                if (wire == null || wire.EndpointA == null || wire.EndpointB == null)
-                    continue;
-
-                wire.SetPowerLevel(Mathf.Max(wire.EndpointA.PowerLevel, wire.EndpointB.PowerLevel));
-            }
-        }
-
-        private static void AddNode(CircuitNode node, List<CircuitNode> allNodes, HashSet<CircuitNode> nodeSet)
-        {
-            if (node != null && nodeSet.Add(node))
-                allNodes.Add(node);
         }
     }
 }

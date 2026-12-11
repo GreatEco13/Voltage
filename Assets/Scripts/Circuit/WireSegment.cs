@@ -2,57 +2,113 @@ using UnityEngine;
 
 namespace Voltage
 {
+    [RequireComponent(typeof(LineRenderer))]
     public class WireSegment : MonoBehaviour
     {
-        [SerializeField] private LineRenderer lineRenderer;
-        [SerializeField, Range(0f, 1f)] private float shockConductivity = 1f;
+        [Header("Connection")]
+        [SerializeField] private CircuitNode nodeA;
+        [SerializeField] private CircuitNode nodeB;
+        [SerializeField] private float length;
+        [SerializeField] private bool isLive;
 
-        public CircuitNode EndpointA { get; private set; }
-        public CircuitNode EndpointB { get; private set; }
-        public float PowerLevel { get; private set; }
-        public bool IsLive => PowerLevel > 0f;
-        public float ShockStrength => PowerLevel * shockConductivity;
+        [Header("Visual")]
+        [SerializeField] private LineRenderer lineRenderer;
+        [SerializeField] private Color liveColor = Color.cyan;
+        [SerializeField] private Color inactiveColor = Color.gray;
+
+        public CircuitNode NodeA => nodeA;
+        public CircuitNode NodeB => nodeB;
+        public float Length => length;
+        public bool IsLive => isLive;
 
         private void Awake()
         {
             if (lineRenderer == null)
                 lineRenderer = GetComponent<LineRenderer>();
+
+            lineRenderer.useWorldSpace = true;
+            RegisterWithNodes();
+            UpdateVisual();
         }
 
-        public void Initialize(CircuitNode endpointA, CircuitNode endpointB)
+        private void OnEnable()
         {
-            EndpointA = endpointA;
-            EndpointB = endpointB;
-            RefreshVisual();
+            RegisterWithNodes();
         }
 
-        internal CircuitNode GetOtherEndpoint(CircuitNode endpoint)
+        private void OnDisable()
         {
-            if (endpoint == EndpointA)
-                return EndpointB;
-            if (endpoint == EndpointB)
-                return EndpointA;
-            return null;
-        }
-
-        internal void SetPowerLevel(float powerLevel)
-        {
-            PowerLevel = powerLevel;
+            if (nodeA != null)
+                nodeA.UnregisterWire(this);
+            if (nodeB != null)
+                nodeB.UnregisterWire(this);
         }
 
         private void LateUpdate()
         {
-            RefreshVisual();
+            UpdateVisual();
         }
 
-        private void RefreshVisual()
+        public void Initialize(CircuitNode firstNode, CircuitNode secondNode)
         {
-            if (lineRenderer == null || EndpointA == null || EndpointB == null)
+            if (nodeA != null)
+                nodeA.UnregisterWire(this);
+            if (nodeB != null)
+                nodeB.UnregisterWire(this);
+
+            nodeA = firstNode;
+            nodeB = secondNode;
+            RegisterWithNodes();
+            UpdateVisual();
+        }
+
+        internal bool ConnectsTo(CircuitNode node)
+        {
+            return node == nodeA || node == nodeB;
+        }
+
+        internal CircuitNode GetOtherNode(CircuitNode node)
+        {
+            if (node == nodeA)
+                return nodeB;
+            if (node == nodeB)
+                return nodeA;
+            return null;
+        }
+
+        internal void SetLive(bool live)
+        {
+            isLive = live;
+            UpdateVisual();
+        }
+
+        private void RegisterWithNodes()
+        {
+            if (nodeA != null)
+                nodeA.RegisterWire(this);
+            if (nodeB != null)
+                nodeB.RegisterWire(this);
+        }
+
+        private void UpdateVisual()
+        {
+            if (nodeA == null || nodeB == null)
+                return;
+
+            length = Vector2.Distance(nodeA.transform.position, nodeB.transform.position);
+
+            if (lineRenderer == null)
+                lineRenderer = GetComponent<LineRenderer>();
+            if (lineRenderer == null)
                 return;
 
             lineRenderer.positionCount = 2;
-            lineRenderer.SetPosition(0, EndpointA.transform.position);
-            lineRenderer.SetPosition(1, EndpointB.transform.position);
+            lineRenderer.SetPosition(0, nodeA.transform.position);
+            lineRenderer.SetPosition(1, nodeB.transform.position);
+
+            Color color = isLive ? liveColor : inactiveColor;
+            lineRenderer.startColor = color;
+            lineRenderer.endColor = color;
         }
     }
 }

@@ -1,22 +1,70 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Voltage
 {
+    [RequireComponent(typeof(SpriteRenderer))]
     public class CircuitNode : MonoBehaviour
     {
-        [SerializeField] private bool isPowerSource;
-        [SerializeField, Min(0f)] private float sourcePower = 1f;
-        [SerializeField, Range(0f, 1f)] private float shockConductivity = 1f;
+        [Header("Circuit")]
+        [SerializeField] private bool isPowered;
+        [SerializeField] private bool isSource;
+        [SerializeField, Min(0f)] private float voltage = 12f;
+        [SerializeField] private List<WireSegment> connectedWires = new List<WireSegment>();
 
-        public bool IsPowerSource => isPowerSource;
-        public float SourcePower => sourcePower;
-        public float PowerLevel { get; private set; }
-        public bool IsPowered => PowerLevel > 0f;
-        public float ShockStrength => PowerLevel * shockConductivity;
+        [Header("Visual")]
+        [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private Color poweredColor = Color.yellow;
+        [SerializeField] private Color unpoweredColor = Color.gray;
 
-        internal void SetPowerLevel(float powerLevel)
+        public bool IsPowered => isPowered;
+        public bool IsSource => isSource;
+        public float Voltage => voltage;
+        public IReadOnlyList<WireSegment> ConnectedWires => connectedWires;
+
+        private void Awake()
         {
-            PowerLevel = powerLevel;
+            if (spriteRenderer == null)
+                spriteRenderer = GetComponent<SpriteRenderer>();
+
+            UpdateVisual();
+        }
+
+        internal void ResetPower()
+        {
+            if (!isSource)
+            {
+                isPowered = false;
+                voltage = 0f;
+            }
+
+            UpdateVisual();
+        }
+
+        internal void SetPowered(float propagatedVoltage)
+        {
+            isPowered = true;
+            if (!isSource)
+                voltage = propagatedVoltage;
+
+            UpdateVisual();
+        }
+
+        internal void RegisterWire(WireSegment wire)
+        {
+            if (wire != null && !connectedWires.Contains(wire))
+                connectedWires.Add(wire);
+        }
+
+        internal void UnregisterWire(WireSegment wire)
+        {
+            connectedWires.Remove(wire);
+        }
+
+        private void UpdateVisual()
+        {
+            if (spriteRenderer != null)
+                spriteRenderer.color = isPowered ? poweredColor : unpoweredColor;
         }
     }
 }
