@@ -7,11 +7,11 @@ namespace Voltage
     public class WirePlacementController : MonoBehaviour
     {
         [SerializeField, Min(0f)] private float interactionDistance = 2f;
-        [SerializeField] private List<CircuitNode> nodes = new List<CircuitNode>();
         [SerializeField] private WireSegment wirePrefab;
         [SerializeField] private ConduitGrid conduitGrid;
         [SerializeField] private CircuitSolver circuitSolver;
 
+        private readonly List<CircuitNode> nodes = new List<CircuitNode>();
         private readonly List<WireSegment> placedWires = new List<WireSegment>();
         private CircuitNode selectedNode;
         private float wireLengthUsed;
@@ -22,8 +22,7 @@ namespace Voltage
 
         private void Awake()
         {
-            if (nodes.Count == 0)
-                nodes.AddRange(FindObjectsByType<CircuitNode>());
+            nodes.AddRange(FindObjectsByType<CircuitNode>());
         }
 
         private void Update()
