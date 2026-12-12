@@ -23,7 +23,7 @@ namespace Voltage
                 node.ResetPower();
                 foreach (WireSegment wire in node.ConnectedWires)
                 {
-                    if (wire != null)
+                    if (wire != null && wire.IsRouted)
                         wires.Add(wire);
                 }
             }
@@ -44,7 +44,7 @@ namespace Voltage
                 CircuitNode current = queue.Dequeue();
                 foreach (WireSegment wire in current.ConnectedWires)
                 {
-                    if (wire == null || !wire.ConnectsTo(current))
+                    if (wire == null || !wire.IsRouted || !wire.ConnectsTo(current))
                         continue;
 
                     CircuitNode next = wire.GetOtherNode(current);

@@ -1,8 +1,8 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Voltage
 {
-    [RequireComponent(typeof(LineRenderer))]
     public class WireSegment : MonoBehaviour
     {
         [Header("Connection")]
@@ -10,24 +10,33 @@ namespace Voltage
         [SerializeField] private CircuitNode nodeB;
         [SerializeField] private float length;
         [SerializeField] private bool isLive;
+        [SerializeField] private List<Vector2Int> gridPath = new List<Vector2Int>();
 
         [Header("Visual")]
         [SerializeField] private LineRenderer lineRenderer;
-        [SerializeField] private Color liveColor = Color.cyan;
-        [SerializeField] private Color inactiveColor = Color.gray;
+        [SerializeField] private ConduitGrid conduitGrid;
+        [SerializeField] private GameObject conduitSegmentPrefab;
+        [SerializeField] private int conduitSortingOrder;
+        [SerializeField] private Sprite deadWireSprite;
+        [SerializeField] private Sprite liveWireSprite;
+
+        private readonly List<SpriteRenderer> segmentVisuals = new List<SpriteRenderer>();
 
         public CircuitNode NodeA => nodeA;
         public CircuitNode NodeB => nodeB;
         public float Length => length;
         public bool IsLive => isLive;
+        public bool IsRouted => gridPath.Count > 1;
+        public IReadOnlyList<Vector2Int> GridPath => gridPath;
+        public int GridPathLength => Mathf.Max(0, gridPath.Count - 1);
 
         private void Awake()
         {
-            if (lineRenderer == null)
-                lineRenderer = GetComponent<LineRenderer>();
-
-            lineRenderer.useWorldSpace = true;
+            EnsureReferences();
+            ValidateSpriteReferences();
             RegisterWithNodes();
+            if (nodeA != null && nodeB != null)
+                RecalculatePath();
             UpdateVisual();
         }
 
@@ -44,11 +53,6 @@ namespace Voltage
                 nodeB.UnregisterWire(this);
         }
 
-        private void LateUpdate()
-        {
-            UpdateVisual();
-        }
-
         public void Initialize(CircuitNode firstNode, CircuitNode secondNode)
         {
             if (nodeA != null)
@@ -58,8 +62,19 @@ namespace Voltage
 
             nodeA = firstNode;
             nodeB = secondNode;
+            EnsureReferences();
             RegisterWithNodes();
+            RecalculatePath();
             UpdateVisual();
+        }
+
+        public void Initialize(
+            CircuitNode firstNode,
+            CircuitNode secondNode,
+            ConduitGrid grid)
+        {
+            conduitGrid = grid;
+            Initialize(firstNode, secondNode);
         }
 
         internal bool ConnectsTo(CircuitNode node)
@@ -90,25 +105,139 @@ namespace Voltage
                 nodeB.RegisterWire(this);
         }
 
+        private void RecalculatePath()
+        {
+            ClearSegmentVisuals();
+            gridPath.Clear();
+            length = 0f;
+
+            if (nodeA == null || nodeB == null)
+            {
+                Debug.LogError("A conduit wire requires both circuit nodes.", this);
+                return;
+            }
+
+            if (conduitGrid == null)
+            {
+                Debug.LogError("A conduit wire requires a ConduitGrid.", this);
+                return;
+            }
+
+            if (!conduitGrid.TryFindPath(nodeA.transform.position, nodeB.transform.position, gridPath))
+            {
+                Debug.LogError(
+                    $"No valid conduit route exists between {nodeA.name} and {nodeB.name}.",
+                    this);
+                return;
+            }
+
+            if (gridPath.Count < 2)
+            {
+                Debug.LogError(
+                    $"Conduit route between {nodeA.name} and {nodeB.name} must contain at least one step.",
+                    this);
+                gridPath.Clear();
+                return;
+            }
+
+            length = GridPathLength;
+            SpawnSegmentVisuals();
+        }
+
+        private void SpawnSegmentVisuals()
+        {
+            for (int i = 0; i < gridPath.Count; i++)
+            {
+                GameObject segmentObject;
+                SpriteRenderer segmentRenderer;
+
+                if (conduitSegmentPrefab != null)
+                {
+                    segmentObject = Instantiate(conduitSegmentPrefab, transform);
+                    segmentRenderer = segmentObject.GetComponentInChildren<SpriteRenderer>();
+                    if (segmentRenderer == null)
+                    {
+                        Debug.LogError(
+                            "The conduit segment prefab requires a SpriteRenderer.",
+                            conduitSegmentPrefab);
+                        Destroy(segmentObject);
+                        continue;
+                    }
+                }
+                else
+                {
+                    segmentObject = new GameObject($"Conduit Segment {i}");
+                    segmentObject.transform.SetParent(transform, false);
+                    segmentRenderer = segmentObject.AddComponent<SpriteRenderer>();
+                }
+
+                segmentObject.name = $"Conduit Segment {i}";
+                segmentObject.transform.position = conduitGrid.GetCellCenterWorld(gridPath[i]);
+                segmentRenderer.sortingOrder = conduitSortingOrder;
+                segmentRenderer.sprite = isLive ? liveWireSprite : deadWireSprite;
+                segmentRenderer.color = Color.white;
+
+                if (segmentObject.TryGetComponent(out BoxCollider2D segmentCollider))
+                {
+                    if (!segmentObject.TryGetComponent(out ConduitSegmentContact contact))
+                        contact = segmentObject.AddComponent<ConduitSegmentContact>();
+                    contact.Initialize(this);
+                }
+                segmentVisuals.Add(segmentRenderer);
+            }
+        }
+
+        private void ClearSegmentVisuals()
+        {
+            foreach (SpriteRenderer segmentRenderer in segmentVisuals)
+            {
+                if (segmentRenderer != null)
+                    Destroy(segmentRenderer.gameObject);
+            }
+
+            segmentVisuals.Clear();
+        }
+
         private void UpdateVisual()
         {
-            if (nodeA == null || nodeB == null)
-                return;
+            Sprite sprite = isLive ? liveWireSprite : deadWireSprite;
+            foreach (SpriteRenderer segmentRenderer in segmentVisuals)
+            {
+                if (segmentRenderer != null)
+                {
+                    segmentRenderer.sprite = sprite;
+                    segmentRenderer.color = Color.white;
+                }
+            }
 
-            length = Vector2.Distance(nodeA.transform.position, nodeB.transform.position);
+            if (lineRenderer != null)
+                lineRenderer.enabled = false;
+        }
 
+        private void EnsureReferences()
+        {
             if (lineRenderer == null)
                 lineRenderer = GetComponent<LineRenderer>();
-            if (lineRenderer == null)
-                return;
+            if (conduitGrid == null)
+                conduitGrid = GetComponent<ConduitGrid>();
+        }
 
-            lineRenderer.positionCount = 2;
-            lineRenderer.SetPosition(0, nodeA.transform.position);
-            lineRenderer.SetPosition(1, nodeB.transform.position);
+        private void OnValidate()
+        {
+            ValidateSpriteReferences();
+        }
 
-            Color color = isLive ? liveColor : inactiveColor;
-            lineRenderer.startColor = color;
-            lineRenderer.endColor = color;
+        private void ValidateSpriteReferences()
+        {
+            if (deadWireSprite == null)
+                Debug.LogWarning("WireSegment requires a deadWireSprite.", this);
+            if (liveWireSprite == null)
+                Debug.LogWarning("WireSegment requires a liveWireSprite.", this);
+        }
+
+        private void OnDestroy()
+        {
+            ClearSegmentVisuals();
         }
     }
 }

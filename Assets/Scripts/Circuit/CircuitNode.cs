@@ -16,11 +16,15 @@ namespace Voltage
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private Color poweredColor = Color.yellow;
         [SerializeField] private Color unpoweredColor = Color.gray;
+        [SerializeField] private Color selectedColor = Color.white;
 
         public bool IsPowered => isPowered;
         public bool IsSource => isSource;
         public float Voltage => voltage;
         public IReadOnlyList<WireSegment> ConnectedWires => connectedWires;
+        public bool IsSelected => isSelected;
+
+        private bool isSelected;
 
         private void Awake()
         {
@@ -61,10 +65,18 @@ namespace Voltage
             connectedWires.Remove(wire);
         }
 
+        internal void SetSelected(bool selected)
+        {
+            isSelected = selected;
+            UpdateVisual();
+        }
+
         private void UpdateVisual()
         {
             if (spriteRenderer != null)
-                spriteRenderer.color = isPowered ? poweredColor : unpoweredColor;
+                spriteRenderer.color = isSelected
+                    ? selectedColor
+                    : isPowered ? poweredColor : unpoweredColor;
         }
     }
 }

@@ -1,0 +1,145 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Voltage
+{
+    public class WirePlacementController : MonoBehaviour
+    {
+        [SerializeField, Min(0f)] private float interactionDistance = 2f;
+        [SerializeField] private List<CircuitNode> nodes = new List<CircuitNode>();
+        [SerializeField] private WireSegment wirePrefab;
+        [SerializeField] private ConduitGrid conduitGrid;
+        [SerializeField] private CircuitSolver circuitSolver;
+
+        private readonly List<WireSegment> placedWires = new List<WireSegment>();
+        private CircuitNode selectedNode;
+        private float wireLengthUsed;
+
+        public CircuitNode SelectedNode => selectedNode;
+        public float WireLengthUsed => wireLengthUsed;
+        public IReadOnlyList<WireSegment> PlacedWires => placedWires;
+
+        private void Awake()
+        {
+            if (nodes.Count == 0)
+                nodes.AddRange(FindObjectsByType<CircuitNode>());
+        }
+
+        private void Update()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null || !keyboard.eKey.wasPressedThisFrame)
+                return;
+
+            CircuitNode nearbyNode = FindNearbyNode();
+            if (nearbyNode == null)
+                return;
+
+            if (selectedNode == null)
+            {
+                SelectNode(nearbyNode);
+                return;
+            }
+
+            if (nearbyNode == selectedNode)
+            {
+                Debug.Log("A wire cannot connect a node to itself.", this);
+                return;
+            }
+
+            if (HasConnection(selectedNode, nearbyNode))
+            {
+                Debug.Log(
+                    $"A wire already connects {selectedNode.name} to {nearbyNode.name}.",
+                    this);
+                return;
+            }
+
+            PlaceWire(selectedNode, nearbyNode);
+        }
+
+        private CircuitNode FindNearbyNode()
+        {
+            CircuitNode closestNode = null;
+            float closestDistanceSquared = interactionDistance * interactionDistance;
+
+            foreach (CircuitNode node in nodes)
+            {
+                if (node == null || node == selectedNode)
+                    continue;
+
+                float distanceSquared =
+                    (node.transform.position - transform.position).sqrMagnitude;
+                if (distanceSquared <= closestDistanceSquared)
+                {
+                    closestDistanceSquared = distanceSquared;
+                    closestNode = node;
+                }
+            }
+
+            return closestNode;
+        }
+
+        private void SelectNode(CircuitNode node)
+        {
+            selectedNode = node;
+            selectedNode.SetSelected(true);
+            Debug.Log($"Selected circuit node {node.name}.", this);
+        }
+
+        private void PlaceWire(CircuitNode firstNode, CircuitNode secondNode)
+        {
+            if (wirePrefab == null || conduitGrid == null || circuitSolver == null)
+            {
+                Debug.LogError(
+                    "WirePlacementController requires a wire prefab, ConduitGrid, and CircuitSolver.",
+                    this);
+                return;
+            }
+
+            WireSegment wire = Instantiate(wirePrefab);
+            wire.Initialize(firstNode, secondNode, conduitGrid);
+
+            if (!wire.IsRouted)
+            {
+                Destroy(wire.gameObject);
+                return;
+            }
+
+            placedWires.Add(wire);
+            wireLengthUsed += wire.Length;
+            circuitSolver.Recalculate();
+            ClearSelection();
+            Debug.Log(
+                $"Placed wire from {firstNode.name} to {secondNode.name}; " +
+                $"length={wire.Length}.",
+                this);
+        }
+
+        private bool HasConnection(CircuitNode firstNode, CircuitNode secondNode)
+        {
+            foreach (WireSegment wire in firstNode.ConnectedWires)
+            {
+                if (wire != null &&
+                    wire.ConnectsTo(firstNode) &&
+                    wire.ConnectsTo(secondNode))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void ClearSelection()
+        {
+            if (selectedNode != null)
+                selectedNode.SetSelected(false);
+            selectedNode = null;
+        }
+
+        private void OnDisable()
+        {
+            ClearSelection();
+        }
+    }
+}
