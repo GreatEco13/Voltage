@@ -28,34 +28,39 @@ namespace Voltage
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null || !keyboard.eKey.wasPressedThisFrame)
+            if (keyboard == null)
                 return;
 
-            CircuitNode nearbyNode = FindNearbyNode();
-            if (nearbyNode == null)
-                return;
-
-            if (selectedNode == null)
+            if (keyboard.spaceKey.wasPressedThisFrame)
             {
-                SelectNode(nearbyNode);
+                if (selectedNode != null)
+                {
+                    CircuitNode connectionCandidate = FindNearbyNode();
+                    if (connectionCandidate == null ||
+                        connectionCandidate == selectedNode)
+                    {
+                        CancelSelection();
+                        return;
+                    }
+
+                    if (HasConnection(selectedNode, connectionCandidate))
+                    {
+                        Debug.Log(
+                            $"A wire already connects {selectedNode.name} to " +
+                            $"{connectionCandidate.name}.",
+                            this);
+                        return;
+                    }
+
+                    PlaceWire(selectedNode, connectionCandidate);
+                    return;
+                }
+
+                CircuitNode selectionCandidate = FindNearbyNode();
+                if (selectionCandidate != null)
+                    SelectNode(selectionCandidate);
                 return;
             }
-
-            if (nearbyNode == selectedNode)
-            {
-                Debug.Log("A wire cannot connect a node to itself.", this);
-                return;
-            }
-
-            if (HasConnection(selectedNode, nearbyNode))
-            {
-                Debug.Log(
-                    $"A wire already connects {selectedNode.name} to {nearbyNode.name}.",
-                    this);
-                return;
-            }
-
-            PlaceWire(selectedNode, nearbyNode);
         }
 
         private CircuitNode FindNearbyNode()
@@ -134,6 +139,15 @@ namespace Voltage
             if (selectedNode != null)
                 selectedNode.SetSelected(false);
             selectedNode = null;
+        }
+
+        private void CancelSelection()
+        {
+            CircuitNode cancelledNode = selectedNode;
+            ClearSelection();
+            Debug.Log(
+                $"Selection cancelled for {cancelledNode.name}.",
+                this);
         }
 
         private void OnDisable()

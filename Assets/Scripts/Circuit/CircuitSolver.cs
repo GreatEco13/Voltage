@@ -6,10 +6,22 @@ namespace Voltage
     public class CircuitSolver : MonoBehaviour
     {
         [SerializeField] private List<CircuitNode> nodes = new List<CircuitNode>();
+        private readonly Dictionary<CircuitNode, bool> sourcePowerStates =
+            new Dictionary<CircuitNode, bool>();
 
         private void Start()
         {
             Recalculate();
+            CacheSourcePowerStates();
+        }
+
+        private void Update()
+        {
+            if (!HasSourcePowerChanged())
+                return;
+
+            Recalculate();
+            CacheSourcePowerStates();
         }
 
         public void Recalculate()
@@ -32,6 +44,7 @@ namespace Voltage
                 wire.SetLive(false);
 
             var visited = new HashSet<CircuitNode>();
+            var energizedWires = new HashSet<WireSegment>();
             var queue = new Queue<CircuitNode>();
             foreach (CircuitNode node in nodes)
             {
@@ -51,13 +64,47 @@ namespace Voltage
                     if (next == null)
                         continue;
 
-                    wire.SetLive(true);
+                    if (energizedWires.Add(wire))
+                        wire.SetLive(true, current);
+
                     if (!visited.Add(next))
                         continue;
 
                     next.SetPowered(current.Voltage);
                     queue.Enqueue(next);
                 }
+            }
+        }
+
+        private bool HasSourcePowerChanged()
+        {
+            foreach (CircuitNode node in nodes)
+            {
+                if (node == null)
+                    continue;
+
+                if (!node.IsSource)
+                {
+                    if (sourcePowerStates.ContainsKey(node))
+                        return true;
+                    continue;
+                }
+
+                if (!sourcePowerStates.TryGetValue(node, out bool wasPowered) ||
+                    wasPowered != node.IsPowered)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void CacheSourcePowerStates()
+        {
+            sourcePowerStates.Clear();
+            foreach (CircuitNode node in nodes)
+            {
+                if (node != null && node.IsSource)
+                    sourcePowerStates[node] = node.IsPowered;
             }
         }
     }
