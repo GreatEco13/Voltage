@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 
 namespace Voltage
 {
-    public static class ElectricalSparkEmitter2D
+    public static class ElectricalSparkEmitter
     {
         private const int ParticleCount = 8;
         private const string ShaderName = "Sprites/Default";

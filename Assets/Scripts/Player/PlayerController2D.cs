@@ -174,7 +174,7 @@ namespace Voltage
             thrustInput = Vector2.zero;
             body.gravityScale = stunGravityScale;
 
-            ElectricalSparkEmitter2D.EmitAt(transform.position, spriteRenderer);
+            Voltage.ElectricalSparkEmitter.EmitAt(transform.position, spriteRenderer);
 
 
             if (knockback.sqrMagnitude > 0f)

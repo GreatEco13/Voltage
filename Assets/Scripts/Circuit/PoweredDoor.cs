@@ -97,7 +97,7 @@ namespace Voltage
             UpdateMaterialProperties();
 
             if (justOpened)
-                ElectricalSparkEmitter2D.EmitAt(transform.position, doorRenderer);
+                Voltage.ElectricalSparkEmitter.EmitAt(transform.position, doorRenderer);
         }
 
         private void UpdateMaterialProperties()

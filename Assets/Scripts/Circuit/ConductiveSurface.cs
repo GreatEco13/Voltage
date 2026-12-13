@@ -73,7 +73,7 @@ namespace Voltage
             }
 
             if (becameEnergized)
-                ElectricalSparkEmitter2D.EmitAt(transform.position, surfaceRenderer);
+                Voltage.ElectricalSparkEmitter.EmitAt(transform.position, surfaceRenderer);
 
             bool nodeSelected = connectedNode != null && connectedNode.IsSelected;
             if (energizedMaterial != null)
