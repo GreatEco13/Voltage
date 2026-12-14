@@ -17,10 +17,26 @@ namespace Voltage
             if (material == null)
                 return;
 
-            GameObject effectObject = new GameObject("Electrical Spark Burst");
+            ParticleSystem particles = CreateSparkSystem(position, material, sortingReference);
+            particles.Play();
+            EmitParticles(particles, position);
+
+            Object.Destroy(particles.gameObject, 0.5f);
+        }
+
+        private static ParticleSystem CreateSparkSystem(
+            Vector3 position,
+            Material material,
+            SpriteRenderer sortingReference)
+        {
+            var effectObject = new GameObject("Electrical Spark Burst");
             effectObject.transform.position = position;
 
             ParticleSystem particles = effectObject.AddComponent<ParticleSystem>();
+            particles.Stop(
+                true,
+                ParticleSystemStopBehavior.StopEmittingAndClear);
+
             ParticleSystem.MainModule main = particles.main;
             main.duration = 0.25f;
             main.loop = false;
@@ -48,7 +64,11 @@ namespace Voltage
                 particleRenderer.sortingOrder = sortingReference.sortingOrder + 1;
             }
 
-            particles.Play();
+            return particles;
+        }
+
+        private static void EmitParticles(ParticleSystem particles, Vector3 position)
+        {
             for (int i = 0; i < ParticleCount; i++)
             {
                 float angle = (360f / ParticleCount) * i + Random.Range(-15f, 15f);
@@ -66,8 +86,6 @@ namespace Voltage
                 };
                 particles.Emit(emitParams, 1);
             }
-
-            Object.Destroy(effectObject, 0.5f);
         }
 
         private static Material GetParticleMaterial()

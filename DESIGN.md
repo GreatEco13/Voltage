@@ -266,6 +266,7 @@ Reducing resistance increases current for a fixed voltage, increasing overall po
 | `CameraBackgroundGradient.cs` | Lightweight three-color background gradient rendered as a sprite |
 | `BackgroundParallax2D.cs` | Pixel-snapped camera-relative motion for decorative background sprite layers |
 | `CircuitNode.cs` | Node state, source/target flags, voltage/resistance data, and powered-node shader controls |
+| `SpriteVariation.cs` | Deterministic, weighted sprite selection with sparse special-variant spacing for any sprite renderer |
 | `WireSegment.cs` | Connection between nodes, length tracking, resistance, live state, and directional conduit shader controls |
 | `CircuitSolver.cs` | Power propagation, graph traversal, circuit calculations |
 | `WirePlacementController.cs` | Wire placement/removal and wire-budget enforcement |
