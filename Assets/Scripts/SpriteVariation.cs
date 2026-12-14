@@ -10,220 +10,237 @@ namespace Voltage
         public class Variant
         {
             public Sprite sprite;
-            [Tooltip("Relative selection weight. Values are normalized automatically.")]
             public float weight = 1f;
-            [Tooltip("Special variants are kept apart from other special variants.")]
             public bool specialVariant;
         }
 
-        [SerializeField] private SpriteRenderer spriteRenderer;
-        [SerializeField] private List<Variant> variants = new List<Variant>();
+        [Header("Grid")]
+        [SerializeField] private int tileWidth = 19;
+        [SerializeField] private int tileHeight = 1;
+        [SerializeField] private float tileSize = 1f;
 
-        private Vector2Int lastGridPosition;
-        private bool hasLastGridPosition;
+        [Header("Offset")]
+        [SerializeField] private Vector2 tileOffset = Vector2.zero;
 
-        private void Awake()
-        {
-            EnsureSpriteRenderer();
-            Regenerate();
-        }
+        [Header("Variants")]
+        [SerializeField] private List<Variant> variants = new();
 
-        private void OnEnable()
-        {
-            EnsureSpriteRenderer();
-            ValidateConfiguration();
-            Regenerate();
-        }
-
-        private void Update()
-        {
-            if (Application.isPlaying)
-                return;
-
-            Vector2Int gridPosition = GetGridPosition();
-            if (!hasLastGridPosition || gridPosition != lastGridPosition)
-                Regenerate();
-        }
-
-        private void OnValidate()
-        {
-            EnsureSpriteRenderer();
-            ValidateConfiguration();
-            Regenerate();
-        }
+        private const string TILE_PREFIX = "__GeneratedTile_";
 
         [ContextMenu("Regenerate Preview")]
         public void RegeneratePreview()
         {
-            EnsureSpriteRenderer();
-            ValidateConfiguration();
-            Regenerate();
+            ClearGeneratedTiles();
+            GenerateTiles();
         }
 
-        private void Regenerate()
+        [ContextMenu("Clear Generated Tiles")]
+        public void ClearGeneratedTiles()
         {
-            if (spriteRenderer == null)
-                return;
+            List<GameObject> children = new();
 
-            Vector2Int gridPosition = GetGridPosition();
-            lastGridPosition = gridPosition;
-            hasLastGridPosition = true;
-
-            Variant selectedVariant = SelectVariant(gridPosition);
-            if (selectedVariant == null)
-                return;
-
-            spriteRenderer.enabled = true;
-            spriteRenderer.sprite = selectedVariant.sprite;
+            foreach (Transform child in transform)
+            {
+                if (child.name.StartsWith(TILE_PREFIX))
+                    children.Add(child.gameObject);
+            }
 
 #if UNITY_EDITOR
-            UnityEditor.EditorUtility.SetDirty(spriteRenderer);
-            UnityEditor.EditorUtility.SetDirty(this);
+            if (!Application.isPlaying)
+            {
+                foreach (var go in children)
+                    DestroyImmediate(go);
+            }
+            else
 #endif
+            {
+                foreach (var go in children)
+                    Destroy(go);
+            }
         }
 
-        private Variant SelectVariant(Vector2Int gridPosition)
+        private void OnEnable()
         {
-            Variant candidate = GetWeightedVariant(gridPosition);
-            if (candidate == null || !candidate.specialVariant)
+            if (!Application.isPlaying)
+                RegeneratePreview();
+        }
+
+        private void OnValidate()
+        {
+            if (!Application.isPlaying)
+                RegeneratePreview();
+        }
+
+        private void GenerateTiles()
+        {
+            if (variants.Count == 0)
+                return;
+
+            HashSet<Vector2Int> specialTiles = new();
+
+            float xOffset =
+                -(tileWidth - 1) * tileSize * 0.5f +
+                tileOffset.x;
+
+            float yOffset =
+                -(tileHeight - 1) * tileSize * 0.5f +
+                tileOffset.y;
+
+            int sortingLayerId = 0;
+            int sortingOrder = 0;
+
+            SpriteRenderer parentRenderer =
+                GetComponent<SpriteRenderer>();
+
+            if (parentRenderer != null)
+            {
+                sortingLayerId = parentRenderer.sortingLayerID;
+                sortingOrder = parentRenderer.sortingOrder;
+                parentRenderer.enabled = false;
+            }
+
+            for (int y = 0; y < tileHeight; y++)
+            {
+                for (int x = 0; x < tileWidth; x++)
+                {
+                    Vector2Int gridPos = new(x, y);
+
+                    Variant chosen =
+                        SelectVariant(gridPos, specialTiles);
+
+                    if (chosen == null ||
+                        chosen.sprite == null)
+                        continue;
+
+                    GameObject tile =
+                        new($"{TILE_PREFIX}{x}_{y}");
+
+                    tile.transform.SetParent(
+                        transform,
+                        false);
+
+                    tile.transform.localPosition =
+                        new Vector3(
+                            xOffset + x * tileSize,
+                            yOffset + y * tileSize,
+                            0f);
+
+                    SpriteRenderer sr =
+                        tile.AddComponent<SpriteRenderer>();
+
+                    sr.sprite = chosen.sprite;
+                    sr.sortingLayerID = sortingLayerId;
+                    sr.sortingOrder = sortingOrder;
+
+                    if (chosen.specialVariant)
+                        specialTiles.Add(gridPos);
+                }
+            }
+        }
+
+        private Variant SelectVariant(
+            Vector2Int pos,
+            HashSet<Vector2Int> specialTiles)
+        {
+            Variant candidate =
+                GetWeightedVariant(pos);
+
+            if (candidate == null)
+                return null;
+
+            if (!candidate.specialVariant)
                 return candidate;
 
-            if (HasAdjacentSpecialVariant(gridPosition))
-                return GetHighestWeightNonSpecialVariant();
+            if (specialTiles.Contains(pos + Vector2Int.up) ||
+                specialTiles.Contains(pos + Vector2Int.down) ||
+                specialTiles.Contains(pos + Vector2Int.left) ||
+                specialTiles.Contains(pos + Vector2Int.right))
+            {
+                return GetHighestWeightNonSpecial();
+            }
 
             return candidate;
         }
 
-        private Variant GetWeightedVariant(Vector2Int gridPosition)
+        private Variant GetWeightedVariant(
+            Vector2Int pos)
         {
             float totalWeight = 0f;
-            foreach (Variant variant in variants)
+
+            foreach (var v in variants)
             {
-                if (variant != null && variant.sprite != null && variant.weight > 0f)
-                    totalWeight += variant.weight;
+                if (v != null &&
+                    v.sprite != null &&
+                    v.weight > 0f)
+                {
+                    totalWeight += v.weight;
+                }
             }
 
             if (totalWeight <= 0f)
                 return null;
 
-            float selection = HashToUnitFloat(gridPosition) * totalWeight;
-            float cumulativeWeight = 0f;
-            foreach (Variant variant in variants)
+            float value =
+                HashToFloat(pos) * totalWeight;
+
+            float cumulative = 0f;
+
+            foreach (var v in variants)
             {
-                if (variant == null || variant.sprite == null || variant.weight <= 0f)
+                if (v == null ||
+                    v.sprite == null ||
+                    v.weight <= 0f)
                     continue;
 
-                cumulativeWeight += variant.weight;
-                if (selection < cumulativeWeight)
-                    return variant;
+                cumulative += v.weight;
+
+                if (value <= cumulative)
+                    return v;
             }
 
-            return GetHighestWeightVariant();
+            return variants[0];
         }
 
-        private bool HasAdjacentSpecialVariant(Vector2Int gridPosition)
+        private Variant GetHighestWeightNonSpecial()
         {
-            return IsSpecialCandidate(gridPosition + Vector2Int.up) ||
-                   IsSpecialCandidate(gridPosition + Vector2Int.down) ||
-                   IsSpecialCandidate(gridPosition + Vector2Int.left) ||
-                   IsSpecialCandidate(gridPosition + Vector2Int.right);
-        }
+            Variant best = null;
 
-        private bool IsSpecialCandidate(Vector2Int gridPosition)
-        {
-            Variant candidate = GetWeightedVariant(gridPosition);
-            return candidate != null && candidate.specialVariant;
-        }
-
-        private Variant GetHighestWeightNonSpecialVariant()
-        {
-            Variant highestWeightVariant = null;
-            foreach (Variant variant in variants)
+            foreach (var v in variants)
             {
-                if (variant == null ||
-                    variant.sprite == null ||
-                    variant.weight <= 0f ||
-                    variant.specialVariant)
+                if (v == null ||
+                    v.sprite == null ||
+                    v.specialVariant)
                     continue;
 
-                if (highestWeightVariant == null ||
-                    variant.weight > highestWeightVariant.weight)
-                    highestWeightVariant = variant;
+                if (best == null ||
+                    v.weight > best.weight)
+                {
+                    best = v;
+                }
             }
 
-            return highestWeightVariant;
+            return best;
         }
 
-        private Variant GetHighestWeightVariant()
-        {
-            Variant highestWeightVariant = null;
-            foreach (Variant variant in variants)
-            {
-                if (variant == null || variant.sprite == null || variant.weight <= 0f)
-                    continue;
-
-                if (highestWeightVariant == null ||
-                    variant.weight > highestWeightVariant.weight)
-                    highestWeightVariant = variant;
-            }
-
-            return highestWeightVariant;
-        }
-
-        private static float HashToUnitFloat(Vector2Int gridPosition)
+        private static float HashToFloat(
+            Vector2Int pos)
         {
             unchecked
             {
                 uint hash = 2166136261u;
-                hash = (hash ^ (uint)gridPosition.x) * 16777619u;
-                hash = (hash ^ (uint)gridPosition.y) * 16777619u;
-                hash ^= hash >> 16;
-                hash *= 2246822519u;
+
+                hash ^= (uint)pos.x;
+                hash *= 16777619u;
+
+                hash ^= (uint)pos.y;
+                hash *= 16777619u;
+
                 hash ^= hash >> 13;
-                hash *= 3266489917u;
-                hash ^= hash >> 16;
-                return hash / 4294967295f;
+                hash *= 1274126177u;
+
+                return hash /
+                       (float)uint.MaxValue;
             }
-        }
-
-        private Vector2Int GetGridPosition()
-        {
-            return new Vector2Int(
-                Mathf.RoundToInt(transform.position.x),
-                Mathf.RoundToInt(transform.position.y));
-        }
-
-        private void EnsureSpriteRenderer()
-        {
-            if (spriteRenderer == null)
-                spriteRenderer = GetComponent<SpriteRenderer>();
-        }
-
-        private void ValidateConfiguration()
-        {
-            if (spriteRenderer == null)
-                Debug.LogWarning("SpriteVariation requires a SpriteRenderer.", this);
-
-            if (variants == null || variants.Count == 0)
-            {
-                Debug.LogWarning("SpriteVariation requires at least one variant.", this);
-                return;
-            }
-
-            float totalWeight = 0f;
-            foreach (Variant variant in variants)
-            {
-                if (variant == null)
-                    continue;
-
-                if (variant.sprite == null)
-                    Debug.LogWarning("SpriteVariation contains a variant with no Sprite.", this);
-                if (variant.weight > 0f)
-                    totalWeight += variant.weight;
-            }
-
-            if (totalWeight <= 0f)
-                Debug.LogWarning("SpriteVariation requires at least one positive weight.", this);
         }
     }
 }
