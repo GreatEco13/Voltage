@@ -19,10 +19,6 @@ namespace Voltage
         [SerializeField]
         private CircuitSolver circuitSolver;
 
-        [Header("Limits")]
-        [SerializeField, Min(1)]
-        private int wireLimit = 5;
-
         private readonly List<CircuitNode> nodes =
             new List<CircuitNode>();
 
@@ -38,8 +34,6 @@ namespace Voltage
         public IReadOnlyList<WireSegment> PlacedWires =>
             placedWires;
 
-        public int WireLimit => wireLimit;
-
         public int WireCount
         {
             get
@@ -49,12 +43,10 @@ namespace Voltage
             }
         }
 
-        public int WiresRemaining =>
-            Mathf.Max(0, wireLimit - WireCount);
-
         private void Awake()
         {
-            nodes.AddRange(FindObjectsByType<CircuitNode>());
+            nodes.AddRange(
+                FindObjectsByType<CircuitNode>());
         }
 
         private void Update()
@@ -103,8 +95,6 @@ namespace Voltage
 
                 if (selectionCandidate != null)
                     SelectNode(selectionCandidate);
-
-                return;
             }
         }
 
@@ -164,24 +154,23 @@ namespace Voltage
                 circuitSolver == null)
             {
                 Debug.LogError(
-                    "WirePlacementController requires " +
-                    "a wire prefab, ConduitGrid, and " +
-                    "CircuitSolver.",
+                    "WirePlacementController requires a wire prefab, ConduitGrid, and CircuitSolver.",
                     this);
 
                 return;
             }
 
-            CleanupDestroyedWires();
-
             if (LevelManager.Instance != null &&
                 !LevelManager.Instance.CanPlaceWire())
             {
-                Debug.Log("Wire limit reached.", this);
+                Debug.Log(
+                    $"Wire limit reached ({LevelManager.Instance.WireLimit}).",
+                    this);
 
                 ClearSelection();
                 return;
             }
+
             WireSegment wire =
                 Instantiate(wirePrefab);
 
@@ -199,6 +188,8 @@ namespace Voltage
             placedWires.Add(wire);
 
             wireLengthUsed += wire.Length;
+
+            LevelManager.Instance?.RegisterWire();
 
             circuitSolver.Recalculate();
 
