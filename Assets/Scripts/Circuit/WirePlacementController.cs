@@ -6,19 +6,51 @@ namespace Voltage
 {
     public class WirePlacementController : MonoBehaviour
     {
-        [SerializeField, Min(0f)] private float interactionDistance = 2f;
-        [SerializeField] private WireSegment wirePrefab;
-        [SerializeField] private ConduitGrid conduitGrid;
-        [SerializeField] private CircuitSolver circuitSolver;
+        [Header("Placement")]
+        [SerializeField, Min(0f)]
+        private float interactionDistance = 2f;
 
-        private readonly List<CircuitNode> nodes = new List<CircuitNode>();
-        private readonly List<WireSegment> placedWires = new List<WireSegment>();
+        [SerializeField]
+        private WireSegment wirePrefab;
+
+        [SerializeField]
+        private ConduitGrid conduitGrid;
+
+        [SerializeField]
+        private CircuitSolver circuitSolver;
+
+        [Header("Limits")]
+        [SerializeField, Min(1)]
+        private int wireLimit = 5;
+
+        private readonly List<CircuitNode> nodes =
+            new List<CircuitNode>();
+
+        private readonly List<WireSegment> placedWires =
+            new List<WireSegment>();
+
         private CircuitNode selectedNode;
         private float wireLengthUsed;
 
         public CircuitNode SelectedNode => selectedNode;
         public float WireLengthUsed => wireLengthUsed;
-        public IReadOnlyList<WireSegment> PlacedWires => placedWires;
+
+        public IReadOnlyList<WireSegment> PlacedWires =>
+            placedWires;
+
+        public int WireLimit => wireLimit;
+
+        public int WireCount
+        {
+            get
+            {
+                CleanupDestroyedWires();
+                return placedWires.Count;
+            }
+        }
+
+        public int WiresRemaining =>
+            Mathf.Max(0, wireLimit - WireCount);
 
         private void Awake()
         {
@@ -28,6 +60,7 @@ namespace Voltage
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
+
             if (keyboard == null)
                 return;
 
@@ -35,7 +68,9 @@ namespace Voltage
             {
                 if (selectedNode != null)
                 {
-                    CircuitNode connectionCandidate = FindNearbyNode();
+                    CircuitNode connectionCandidate =
+                        FindNearbyNode();
+
                     if (connectionCandidate == null ||
                         connectionCandidate == selectedNode)
                     {
@@ -43,22 +78,32 @@ namespace Voltage
                         return;
                     }
 
-                    if (HasConnection(selectedNode, connectionCandidate))
+                    if (HasConnection(
+                        selectedNode,
+                        connectionCandidate))
                     {
                         Debug.Log(
-                            $"A wire already connects {selectedNode.name} to " +
+                            $"A wire already connects " +
+                            $"{selectedNode.name} to " +
                             $"{connectionCandidate.name}.",
                             this);
+
                         return;
                     }
 
-                    PlaceWire(selectedNode, connectionCandidate);
+                    PlaceWire(
+                        selectedNode,
+                        connectionCandidate);
+
                     return;
                 }
 
-                CircuitNode selectionCandidate = FindNearbyNode();
+                CircuitNode selectionCandidate =
+                    FindNearbyNode();
+
                 if (selectionCandidate != null)
                     SelectNode(selectionCandidate);
+
                 return;
             }
         }
@@ -66,18 +111,30 @@ namespace Voltage
         private CircuitNode FindNearbyNode()
         {
             CircuitNode closestNode = null;
-            float closestDistanceSquared = interactionDistance * interactionDistance;
+
+            float closestDistanceSquared =
+                interactionDistance *
+                interactionDistance;
 
             foreach (CircuitNode node in nodes)
             {
-                if (node == null || node == selectedNode)
+                if (node == null ||
+                    node == selectedNode)
+                {
                     continue;
+                }
 
                 float distanceSquared =
-                    (node.transform.position - transform.position).sqrMagnitude;
-                if (distanceSquared <= closestDistanceSquared)
+                    (node.transform.position -
+                     transform.position)
+                    .sqrMagnitude;
+
+                if (distanceSquared <=
+                    closestDistanceSquared)
                 {
-                    closestDistanceSquared = distanceSquared;
+                    closestDistanceSquared =
+                        distanceSquared;
+
                     closestNode = node;
                 }
             }
@@ -85,25 +142,53 @@ namespace Voltage
             return closestNode;
         }
 
-        private void SelectNode(CircuitNode node)
+        private void SelectNode(
+            CircuitNode node)
         {
             selectedNode = node;
+
             selectedNode.SetSelected(true);
-            Debug.Log($"Selected circuit node {node.name}.", this);
+
+            Debug.Log(
+                $"Selected circuit node " +
+                $"{node.name}.",
+                this);
         }
 
-        private void PlaceWire(CircuitNode firstNode, CircuitNode secondNode)
+        private void PlaceWire(
+            CircuitNode firstNode,
+            CircuitNode secondNode)
         {
-            if (wirePrefab == null || conduitGrid == null || circuitSolver == null)
+            if (wirePrefab == null ||
+                conduitGrid == null ||
+                circuitSolver == null)
             {
                 Debug.LogError(
-                    "WirePlacementController requires a wire prefab, ConduitGrid, and CircuitSolver.",
+                    "WirePlacementController requires " +
+                    "a wire prefab, ConduitGrid, and " +
+                    "CircuitSolver.",
                     this);
+
                 return;
             }
 
-            WireSegment wire = Instantiate(wirePrefab);
-            wire.Initialize(firstNode, secondNode, conduitGrid);
+            CleanupDestroyedWires();
+
+            if (LevelManager.Instance != null &&
+                !LevelManager.Instance.CanPlaceWire())
+            {
+                Debug.Log("Wire limit reached.", this);
+
+                ClearSelection();
+                return;
+            }
+            WireSegment wire =
+                Instantiate(wirePrefab);
+
+            wire.Initialize(
+                firstNode,
+                secondNode,
+                conduitGrid);
 
             if (!wire.IsRouted)
             {
@@ -112,23 +197,34 @@ namespace Voltage
             }
 
             placedWires.Add(wire);
+
             wireLengthUsed += wire.Length;
+
             circuitSolver.Recalculate();
+
             ClearSelection();
+
             Debug.Log(
-                $"Placed wire from {firstNode.name} to {secondNode.name}; " +
+                $"Placed wire from " +
+                $"{firstNode.name} to " +
+                $"{secondNode.name}; " +
                 $"length={wire.Length}.",
                 this);
         }
 
-        private bool HasConnection(CircuitNode firstNode, CircuitNode secondNode)
+        private bool HasConnection(
+            CircuitNode firstNode,
+            CircuitNode secondNode)
         {
-            foreach (WireSegment wire in firstNode.ConnectedWires)
+            foreach (WireSegment wire in
+                     firstNode.ConnectedWires)
             {
                 if (wire != null &&
                     wire.ConnectsTo(firstNode) &&
                     wire.ConnectsTo(secondNode))
+                {
                     return true;
+                }
             }
 
             return false;
@@ -138,16 +234,27 @@ namespace Voltage
         {
             if (selectedNode != null)
                 selectedNode.SetSelected(false);
+
             selectedNode = null;
         }
 
         private void CancelSelection()
         {
-            CircuitNode cancelledNode = selectedNode;
+            CircuitNode cancelledNode =
+                selectedNode;
+
             ClearSelection();
+
             Debug.Log(
-                $"Selection cancelled for {cancelledNode.name}.",
+                $"Selection cancelled for " +
+                $"{cancelledNode.name}.",
                 this);
+        }
+
+        private void CleanupDestroyedWires()
+        {
+            placedWires.RemoveAll(
+                wire => wire == null);
         }
 
         private void OnDisable()
