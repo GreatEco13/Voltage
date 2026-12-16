@@ -26,13 +26,18 @@ namespace Voltage
             new List<WireSegment>();
 
         private CircuitNode selectedNode;
+
+        private bool removalMode;
         private float wireLengthUsed;
 
         public CircuitNode SelectedNode => selectedNode;
+
         public float WireLengthUsed => wireLengthUsed;
 
         public IReadOnlyList<WireSegment> PlacedWires =>
             placedWires;
+
+        public bool IsRemovalMode => removalMode;
 
         public int WireCount
         {
@@ -45,6 +50,8 @@ namespace Voltage
 
         private void Awake()
         {
+            nodes.Clear();
+
             nodes.AddRange(
                 FindObjectsByType<CircuitNode>());
         }
@@ -58,43 +65,74 @@ namespace Voltage
 
             if (keyboard.spaceKey.wasPressedThisFrame)
             {
-                if (selectedNode != null)
-                {
-                    CircuitNode connectionCandidate =
-                        FindNearbyNode();
+                HandleNodeInput(false);
+            }
 
-                    if (connectionCandidate == null ||
-                        connectionCandidate == selectedNode)
-                    {
-                        CancelSelection();
-                        return;
-                    }
+            if (keyboard.leftShiftKey.wasPressedThisFrame)
+            {
+                HandleNodeInput(true);
+            }
+        }
 
-                    if (HasConnection(
-                        selectedNode,
-                        connectionCandidate))
-                    {
-                        Debug.Log(
-                            $"A wire already connects " +
-                            $"{selectedNode.name} to " +
-                            $"{connectionCandidate.name}.",
-                            this);
+        private void HandleNodeInput(bool requestedRemovalMode)
+        {
+            if (selectedNode != null &&
+                removalMode != requestedRemovalMode)
+            {
+                ClearSelection();
+            }
 
-                        return;
-                    }
-
-                    PlaceWire(
-                        selectedNode,
-                        connectionCandidate);
-
-                    return;
-                }
-
+            if (selectedNode == null)
+            {
                 CircuitNode selectionCandidate =
                     FindNearbyNode();
 
                 if (selectionCandidate != null)
-                    SelectNode(selectionCandidate);
+                {
+                    SelectNode(
+                        selectionCandidate,
+                        requestedRemovalMode);
+                }
+
+                return;
+            }
+
+            CircuitNode connectionCandidate =
+                FindNearbyNode();
+
+            if (connectionCandidate == null ||
+                connectionCandidate == selectedNode)
+            {
+                CancelSelection();
+                return;
+            }
+
+            CircuitNode firstNode = selectedNode;
+
+            if (requestedRemovalMode)
+            {
+                RemoveWire(
+                    firstNode,
+                    connectionCandidate);
+            }
+            else
+            {
+                if (HasConnection(
+                    firstNode,
+                    connectionCandidate))
+                {
+                    Debug.Log(
+                        $"A wire already connects " +
+                        $"{firstNode.name} to " +
+                        $"{connectionCandidate.name}.",
+                        this);
+
+                    return;
+                }
+
+                PlaceWire(
+                    firstNode,
+                    connectionCandidate);
             }
         }
 
@@ -133,15 +171,22 @@ namespace Voltage
         }
 
         private void SelectNode(
-            CircuitNode node)
+            CircuitNode node,
+            bool selectForRemoval)
         {
-            selectedNode = node;
+            ClearSelection();
 
-            selectedNode.SetSelected(true);
+            selectedNode = node;
+            removalMode = selectForRemoval;
+
+            selectedNode.SetSelected(
+                true,
+                removalMode);
 
             Debug.Log(
-                $"Selected circuit node " +
-                $"{node.name}.",
+                removalMode
+                    ? $"Selected {node.name} for wire removal."
+                    : $"Selected {node.name} for wire placement.",
                 this);
         }
 
@@ -157,6 +202,7 @@ namespace Voltage
                     "WirePlacementController requires a wire prefab, ConduitGrid, and CircuitSolver.",
                     this);
 
+                ClearSelection();
                 return;
             }
 
@@ -181,7 +227,17 @@ namespace Voltage
 
             if (!wire.IsRouted)
             {
+                firstNode.UnregisterWire(wire);
+                secondNode.UnregisterWire(wire);
+
                 Destroy(wire.gameObject);
+
+                Debug.LogWarning(
+                    $"Unable to route wire between " +
+                    $"{firstNode.name} and {secondNode.name}.",
+                    this);
+
+                ClearSelection();
                 return;
             }
 
@@ -203,10 +259,83 @@ namespace Voltage
                 this);
         }
 
+        private void RemoveWire(
+            CircuitNode firstNode,
+            CircuitNode secondNode)
+        {
+            WireSegment wireToRemove =
+                FindConnection(
+                    firstNode,
+                    secondNode);
+
+            if (wireToRemove == null)
+            {
+                Debug.Log(
+                    $"No wire connects " +
+                    $"{firstNode.name} and " +
+                    $"{secondNode.name}.",
+                    this);
+
+                ClearSelection();
+                return;
+            }
+
+            if (!placedWires.Contains(wireToRemove))
+            {
+                Debug.LogWarning(
+                    "This wire is not managed by the player.",
+                    this);
+
+                ClearSelection();
+                return;
+            }
+
+            float removedLength = wireToRemove.Length;
+
+            firstNode.UnregisterWire(wireToRemove);
+            secondNode.UnregisterWire(wireToRemove);
+
+            placedWires.Remove(wireToRemove);
+
+            wireLengthUsed =
+                Mathf.Max(
+                    0f,
+                    wireLengthUsed - removedLength);
+
+            LevelManager.Instance?.UnregisterWire();
+
+            wireToRemove.gameObject.SetActive(false);
+
+            Destroy(wireToRemove.gameObject);
+
+            if (circuitSolver != null)
+                circuitSolver.Recalculate();
+
+            ClearSelection();
+
+            Debug.Log(
+                $"Removed connection between " +
+                $"{firstNode.name} and " +
+                $"{secondNode.name}.",
+                this);
+        }
+
         private bool HasConnection(
             CircuitNode firstNode,
             CircuitNode secondNode)
         {
+            return FindConnection(
+                firstNode,
+                secondNode) != null;
+        }
+
+        private WireSegment FindConnection(
+            CircuitNode firstNode,
+            CircuitNode secondNode)
+        {
+            if (firstNode == null || secondNode == null)
+                return null;
+
             foreach (WireSegment wire in
                      firstNode.ConnectedWires)
             {
@@ -214,11 +343,11 @@ namespace Voltage
                     wire.ConnectsTo(firstNode) &&
                     wire.ConnectsTo(secondNode))
                 {
-                    return true;
+                    return wire;
                 }
             }
 
-            return false;
+            return null;
         }
 
         private void ClearSelection()
@@ -227,6 +356,7 @@ namespace Voltage
                 selectedNode.SetSelected(false);
 
             selectedNode = null;
+            removalMode = false;
         }
 
         private void CancelSelection()
@@ -236,10 +366,13 @@ namespace Voltage
 
             ClearSelection();
 
-            Debug.Log(
-                $"Selection cancelled for " +
-                $"{cancelledNode.name}.",
-                this);
+            if (cancelledNode != null)
+            {
+                Debug.Log(
+                    $"Selection cancelled for " +
+                    $"{cancelledNode.name}.",
+                    this);
+            }
         }
 
         private void CleanupDestroyedWires()

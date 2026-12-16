@@ -6,16 +6,23 @@ namespace Voltage
     [RequireComponent(typeof(CircuitNode))]
     public class SelectionOutline : MonoBehaviour
     {
+        [Header("References")]
         [SerializeField] private CircuitNode node;
 
+        [Header("Colors")]
         [SerializeField]
         private Color centerColor =
             new Color(0f, 1f, 1f, 1f);
 
         [SerializeField]
+        private Color removalColor =
+            new Color(1f, 0.15f, 0.15f, 1f);
+
+        [Header("Appearance")]
+        [SerializeField, Min(2)]
         private int textureSize = 32;
 
-        [SerializeField]
+        [SerializeField, Min(0.01f)]
         private float worldSize = 2f;
 
         private GameObject outlineObject;
@@ -33,15 +40,25 @@ namespace Voltage
 
         private void Update()
         {
-            if (node == null)
+            if (node == null || outlineRenderer == null)
                 return;
 
-            if (outlineRenderer != null)
-                outlineRenderer.enabled = node.IsSelected;
+            outlineRenderer.enabled = node.IsSelected;
+
+            if (!node.IsSelected)
+                return;
+
+            outlineRenderer.color =
+                node.IsRemovalSelected
+                    ? removalColor
+                    : centerColor;
         }
 
         private void OnValidate()
         {
+            textureSize = Mathf.Max(2, textureSize);
+            worldSize = Mathf.Max(0.01f, worldSize);
+
             Initialize();
         }
 
@@ -61,8 +78,13 @@ namespace Voltage
             if (existing != null)
             {
                 outlineObject = existing.gameObject;
+
                 outlineRenderer =
                     existing.GetComponent<SpriteRenderer>();
+
+                if (outlineRenderer == null)
+                    outlineRenderer =
+                        outlineObject.AddComponent<SpriteRenderer>();
             }
 
             if (outlineObject == null)
@@ -95,8 +117,13 @@ namespace Voltage
                     new Vector2(0.5f, 0.5f),
                     textureSize / worldSize);
 
+            Sprite previousSprite = outlineRenderer.sprite;
+            Texture2D previousTexture =
+                previousSprite != null
+                    ? previousSprite.texture
+                    : null;
+
             outlineRenderer.sprite = sprite;
-            outlineRenderer.sortingOrder = -1;
 
             if (node != null)
             {
@@ -113,13 +140,26 @@ namespace Voltage
                 }
             }
 
+            outlineRenderer.color =
+                node != null && node.IsRemovalSelected
+                    ? removalColor
+                    : centerColor;
+
             outlineRenderer.enabled =
-                node != null &&
-                node.IsSelected;
+                node != null && node.IsSelected;
+
+            // Clean up previously generated runtime sprites.
+            if (Application.isPlaying)
+            {
+                if (previousSprite != null)
+                    Destroy(previousSprite);
+
+                if (previousTexture != null)
+                    Destroy(previousTexture);
+            }
         }
 
-        private Texture2D GenerateGradientTexture(
-            int size)
+        private Texture2D GenerateGradientTexture(int size)
         {
             Texture2D texture =
                 new Texture2D(size, size);
@@ -132,23 +172,23 @@ namespace Voltage
                 {
                     float u =
                         Mathf.Abs(
-                            (x / (float)(size - 1) - 0.5f) * 2f);
+                            (x / (float)(size - 1) - 0.5f) *
+                            2f);
 
                     float v =
                         Mathf.Abs(
-                            (y / (float)(size - 1) - 0.5f) * 2f);
+                            (y / (float)(size - 1) - 0.5f) *
+                            2f);
 
                     float distance =
                         Mathf.Max(u, v);
 
-                    Color color = centerColor;
+                    Color color = Color.white;
 
-                    color.a = 1f - distance;
+                    color.a =
+                        Mathf.Clamp01(1f - distance);
 
-                    texture.SetPixel(
-                        x,
-                        y,
-                        color);
+                    texture.SetPixel(x, y, color);
                 }
             }
 
