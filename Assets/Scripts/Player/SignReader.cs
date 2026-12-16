@@ -7,7 +7,6 @@ namespace Voltage
         [SerializeField] private SignHud signHud;
 
         private Sign currentSign;
-
         private void OnTriggerEnter2D(Collider2D other)
         {
             Sign sign = other.GetComponent<Sign>();
