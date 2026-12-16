@@ -7,7 +7,6 @@ Shader "Voltage/Powered Door"
         [HDR] _EmissionColor ("Emission Color", Color) = (0.05,0.85,1,1)
         _PulseSpeed ("Pulse Speed", Float) = 1.25
         _PulseStrength ("Pulse Strength", Range(0,1)) = 0.4
-        _InactiveMultiplier ("Inactive Brightness", Range(0,1)) = 0.35
         [PerRendererData] _DoorPowered ("Door Powered", Float) = 0
     }
 
@@ -28,6 +27,7 @@ Shader "Voltage/Powered Door"
         Pass
         {
             HLSLPROGRAM
+
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
 
             #pragma vertex UnlitVertex
@@ -55,7 +55,6 @@ Shader "Voltage/Powered Door"
                 half4 _EmissionColor;
                 float _PulseSpeed;
                 float _PulseStrength;
-                float _InactiveMultiplier;
                 float _DoorPowered;
             CBUFFER_END
 
@@ -63,27 +62,65 @@ Shader "Voltage/Powered Door"
             {
                 UNITY_SKINNED_VERTEX_COMPUTE(input);
                 SetUpSpriteInstanceProperties();
-                input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
-                Varyings output = CommonUnlitVertex(input);
-                output.color = input.color * _Color * unity_SpriteColor;
+                input.positionOS =
+                    UnityFlipSprite(
+                        input.positionOS,
+                        unity_SpriteProps.xy);
+
+                Varyings output =
+                    CommonUnlitVertex(input);
+
+                output.color =
+                    input.color *
+                    _Color *
+                    unity_SpriteColor;
+
                 return output;
             }
 
             half4 DoorFragment(Varyings input) : SV_Target
             {
-                half4 color = CommonUnlitFragment(input, input.color);
-                float powered = saturate(_DoorPowered);
-                float pulse = 0.5 + 0.5 * sin(_Time.y * _PulseSpeed);
-                float phase = (input.uv.x * 5.0 + input.uv.y * 2.0) *
-                    6.2831853 - _Time.y * _PulseSpeed;
-                float trace = smoothstep(0.72, 0.98, 0.5 + 0.5 * sin(phase));
+                half4 color =
+                    CommonUnlitFragment(
+                        input,
+                        input.color);
 
-                color.rgb *= lerp(_InactiveMultiplier, 1.0, powered);
-                float energy = powered * _PulseStrength * (0.55 + pulse * 0.45);
-                color.rgb += _EmissionColor.rgb * energy * (0.45 + trace * 0.35);
+                float powered =
+                    saturate(_DoorPowered);
+
+                float pulse =
+                    0.5 +
+                    0.5 *
+                    sin(_Time.y * _PulseSpeed);
+
+                float phase =
+                    (input.uv.x * 5.0 +
+                     input.uv.y * 2.0) *
+                    6.2831853 -
+                    _Time.y * _PulseSpeed;
+
+                float trace =
+                    smoothstep(
+                        0.72,
+                        0.98,
+                        0.5 +
+                        0.5 *
+                        sin(phase));
+
+                float energy =
+                    powered *
+                    _PulseStrength *
+                    (0.55 + pulse * 0.45);
+
+                color.rgb +=
+                    _EmissionColor.rgb *
+                    energy *
+                    (0.45 + trace * 0.35);
+
                 return color;
             }
+
             ENDHLSL
         }
     }
