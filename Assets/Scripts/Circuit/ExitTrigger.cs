@@ -270,7 +270,7 @@ namespace Voltage
         private void ReturnToLevelSelect()
         {
             ReturnToMenu menuController =
-                FindFirstObjectByType<ReturnToMenu>();
+                FindAnyObjectByType<ReturnToMenu>();
 
             if (menuController != null)
             {

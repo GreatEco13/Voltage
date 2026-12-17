@@ -23,6 +23,9 @@ MonoBehaviour:
   m_OverrideGlobalSceneList: 1
   m_Scenes:
   - m_enabled: 1
+    m_path: Assets/Scenes/LevelSelect.unity
+    m_guid: e53ba83f0cbbe2546ab3b7086137b852
+  - m_enabled: 1
     m_path: Assets/Scenes/Level 1.unity
     m_guid: a77bb904b518be74da1094ef6a533af7
   - m_enabled: 1

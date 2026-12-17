@@ -19,6 +19,20 @@ namespace Voltage
         [SerializeField]
         private CircuitSolver circuitSolver;
 
+        [Header("Wall Detection")]
+        [SerializeField]
+        private bool requireLineOfSight = true;
+
+        [SerializeField]
+        private LayerMask blockingLayers;
+
+        [SerializeField]
+        private Transform interactionOrigin;
+
+        [Header("Debug")]
+        [SerializeField]
+        private bool showDebugLines = false;
+
         private readonly List<CircuitNode> nodes =
             new List<CircuitNode>();
 
@@ -52,8 +66,19 @@ namespace Voltage
         {
             nodes.Clear();
 
-            nodes.AddRange(
-                FindObjectsByType<CircuitNode>());
+            nodes.AddRange(FindObjectsByType<CircuitNode>());
+
+            if (interactionOrigin == null)
+                interactionOrigin = transform;
+
+            if (requireLineOfSight &&
+                blockingLayers.value == 0)
+            {
+                Debug.LogWarning(
+                    "WirePlacementController: No blocking layers assigned. " +
+                    "Wall detection will not block interactions.",
+                    this);
+            }
         }
 
         private void Update()
@@ -74,7 +99,8 @@ namespace Voltage
             }
         }
 
-        private void HandleNodeInput(bool requestedRemovalMode)
+        private void HandleNodeInput(
+            bool requestedRemovalMode)
         {
             if (selectedNode != null &&
                 removalMode != requestedRemovalMode)
@@ -141,33 +167,68 @@ namespace Voltage
             CircuitNode closestNode = null;
 
             float closestDistanceSquared =
-                interactionDistance *
-                interactionDistance;
+                interactionDistance * interactionDistance;
+
+            Vector2 origin = interactionOrigin != null
+                ? (Vector2)interactionOrigin.position
+                : (Vector2)transform.position;
 
             foreach (CircuitNode node in nodes)
             {
                 if (node == null ||
-                    node == selectedNode)
+                    node == selectedNode ||
+                    !node.gameObject.activeInHierarchy)
                 {
                     continue;
                 }
 
+                Vector2 targetPosition =
+                    node.transform.position;
+
                 float distanceSquared =
-                    (node.transform.position -
-                     transform.position)
-                    .sqrMagnitude;
+                    (targetPosition - origin).sqrMagnitude;
 
-                if (distanceSquared <=
-                    closestDistanceSquared)
-                {
-                    closestDistanceSquared =
-                        distanceSquared;
+                if (distanceSquared > closestDistanceSquared)
+                    continue;
 
-                    closestNode = node;
-                }
+                if (IsBlockedByWall(origin, targetPosition))
+                    continue;
+
+                closestDistanceSquared = distanceSquared;
+                closestNode = node;
             }
 
             return closestNode;
+        }
+
+        private bool IsBlockedByWall(
+            Vector2 origin,
+            Vector2 target)
+        {
+            if (!requireLineOfSight ||
+                blockingLayers.value == 0)
+            {
+                return false;
+            }
+
+            RaycastHit2D hit =
+                Physics2D.Linecast(
+                    origin,
+                    target,
+                    blockingLayers);
+
+            bool blocked = hit.collider != null;
+
+            if (showDebugLines)
+            {
+                Debug.DrawLine(
+                    origin,
+                    target,
+                    blocked ? Color.red : Color.green,
+                    0.5f);
+            }
+
+            return blocked;
         }
 
         private void SelectNode(
@@ -199,7 +260,8 @@ namespace Voltage
                 circuitSolver == null)
             {
                 Debug.LogError(
-                    "WirePlacementController requires a wire prefab, ConduitGrid, and CircuitSolver.",
+                    "WirePlacementController requires a wire prefab, " +
+                    "ConduitGrid, and CircuitSolver.",
                     this);
 
                 ClearSelection();
@@ -210,7 +272,8 @@ namespace Voltage
                 !LevelManager.Instance.CanPlaceWire())
             {
                 Debug.Log(
-                    $"Wire limit reached ({LevelManager.Instance.WireLimit}).",
+                    $"Wire limit reached " +
+                    $"({LevelManager.Instance.WireLimit}).",
                     this);
 
                 ClearSelection();
@@ -297,10 +360,9 @@ namespace Voltage
 
             placedWires.Remove(wireToRemove);
 
-            wireLengthUsed =
-                Mathf.Max(
-                    0f,
-                    wireLengthUsed - removedLength);
+            wireLengthUsed = Mathf.Max(
+                0f,
+                wireLengthUsed - removedLength);
 
             LevelManager.Instance?.UnregisterWire();
 
@@ -333,8 +395,11 @@ namespace Voltage
             CircuitNode firstNode,
             CircuitNode secondNode)
         {
-            if (firstNode == null || secondNode == null)
+            if (firstNode == null ||
+                secondNode == null)
+            {
                 return null;
+            }
 
             foreach (WireSegment wire in
                      firstNode.ConnectedWires)
@@ -361,8 +426,7 @@ namespace Voltage
 
         private void CancelSelection()
         {
-            CircuitNode cancelledNode =
-                selectedNode;
+            CircuitNode cancelledNode = selectedNode;
 
             ClearSelection();
 
