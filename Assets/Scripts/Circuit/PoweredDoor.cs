@@ -7,13 +7,14 @@ namespace Voltage
     [RequireComponent(typeof(BoxCollider2D))]
     public class PoweredDoor : MonoBehaviour
     {
+        [Header("Circuit")]
         [SerializeField] private CircuitNode targetNode;
 
         [Header("Visuals")]
         [SerializeField] private Color closedColor = Color.gray;
         [SerializeField] private Color openColor = Color.cyan;
 
-        [Header("Door")]
+        [Header("Door Movement")]
         [SerializeField, FormerlySerializedAs("animateMovement")]
         private bool animateDoor = true;
 
@@ -22,6 +23,11 @@ namespace Voltage
 
         [SerializeField, Min(0f), FormerlySerializedAs("animationSpeed")]
         private float openSpeed = 4f;
+
+        [Header("Collision")]
+        [Tooltip("Keep the door solid when powered and moved.")]
+        [SerializeField]
+        private bool staySolidWhenOpen = false;
 
         [Header("Timed Door")]
         [SerializeField]
@@ -54,7 +60,6 @@ namespace Voltage
 
         private bool isOpen;
         private float openTimer;
-
         private bool hasTriggeredTimedOpen;
 
         private MaterialPropertyBlock visualProperties;
@@ -79,22 +84,15 @@ namespace Voltage
             if (doorCollider == null)
                 doorCollider = GetComponent<BoxCollider2D>();
 
-            visualProperties =
-                new MaterialPropertyBlock();
+            visualProperties = new MaterialPropertyBlock();
 
             if (poweredDoorMaterial != null)
-                doorRenderer.sharedMaterial =
-                    poweredDoorMaterial;
+                doorRenderer.sharedMaterial = poweredDoorMaterial;
 
-            closedPosition =
-                transform.position;
+            closedPosition = transform.position;
 
-            openPosition =
-                closedPosition +
-                new Vector3(
-                    openOffset.x,
-                    openOffset.y,
-                    0f);
+            openPosition = closedPosition +
+                new Vector3(openOffset.x, openOffset.y, 0f);
 
             if (targetNode == null)
             {
@@ -103,52 +101,38 @@ namespace Voltage
                     this);
             }
 
-            ApplyPowerState(
-                targetNode != null &&
-                targetNode.IsPowered);
+            if (timed)
+            {
+                // Timed doors start closed and wait for activation.
+                ApplyPowerState(false);
+            }
+            else
+            {
+                ApplyPowerState(
+                    targetNode != null && targetNode.IsPowered);
+            }
         }
 
         private void Update()
         {
             if (timed)
-            {
                 HandleTimedDoor();
-            }
             else
-            {
                 HandleNormalDoor();
-            }
 
-            Vector3 destination =
-                isOpen
-                ? openPosition
-                : closedPosition;
-
-            if (animateDoor)
-            {
-                transform.position =
-                    Vector3.MoveTowards(
-                        transform.position,
-                        destination,
-                        openSpeed *
-                        Time.deltaTime);
-            }
-            else
-            {
-                transform.position =
-                    destination;
-            }
-
+            UpdateDoorMovement();
             UpdateVisuals();
+            UpdateCollision();
         }
 
         private void HandleNormalDoor()
         {
-            if (targetNode != null &&
-                targetNode.IsPowered != isOpen)
+            if (targetNode == null)
+                return;
+
+            if (targetNode.IsPowered != isOpen)
             {
-                ApplyPowerState(
-                    targetNode.IsPowered);
+                ApplyPowerState(targetNode.IsPowered);
             }
         }
 
@@ -166,10 +150,9 @@ namespace Voltage
             if (!hasTriggeredTimedOpen)
             {
                 hasTriggeredTimedOpen = true;
+                openTimer = openDuration;
 
                 ApplyPowerState(true);
-
-                openTimer = openDuration;
             }
 
             if (!isOpen)
@@ -179,54 +162,79 @@ namespace Voltage
 
             if (openTimer <= 0f)
             {
+                openTimer = 0f;
                 ApplyPowerState(false);
             }
         }
 
-        private void UpdateVisuals()
+        private void UpdateDoorMovement()
         {
-            if (poweredDoorMaterial != null)
+            Vector3 destination =
+                isOpen ? openPosition : closedPosition;
+
+            if (animateDoor)
             {
-                doorRenderer.color =
-                    isOpen
-                    ? openColor
-                    : closedColor;
-            }
-            else if (isOpen)
-            {
-                doorRenderer.color =
-                    ApplyBrightness(
-                        openColor,
-                        1f +
-                        Mathf.Sin(
-                            Time.time *
-                            glowPulseSpeed)
-                        * glowStrength);
+                transform.position = Vector3.MoveTowards(
+                    transform.position,
+                    destination,
+                    openSpeed * Time.deltaTime);
             }
             else
             {
-                doorRenderer.color =
-                    closedColor;
+                transform.position = destination;
             }
         }
 
-        private void ApplyPowerState(
-            bool shouldOpen)
+        private void UpdateCollision()
         {
-            bool justOpened =
-                shouldOpen &&
-                !isOpen;
+            if (doorCollider == null)
+                return;
 
-            isOpen =
-                shouldOpen;
-
+            // Normal door: collider disabled when open.
+            // Solid door: collider stays enabled in both states.
             doorCollider.enabled =
-                !isOpen;
+                staySolidWhenOpen || !isOpen;
+        }
 
-            doorRenderer.color =
-                isOpen
-                ? openColor
-                : closedColor;
+        private void UpdateVisuals()
+        {
+            if (doorRenderer == null)
+                return;
+
+            if (poweredDoorMaterial != null)
+            {
+                doorRenderer.color =
+                    isOpen ? openColor : closedColor;
+            }
+            else if (isOpen)
+            {
+                float brightness =
+                    1f +
+                    Mathf.Sin(Time.time * glowPulseSpeed) *
+                    glowStrength;
+
+                doorRenderer.color =
+                    ApplyBrightness(openColor, brightness);
+            }
+            else
+            {
+                doorRenderer.color = closedColor;
+            }
+        }
+
+        private void ApplyPowerState(bool shouldOpen)
+        {
+            bool justOpened = shouldOpen && !isOpen;
+
+            isOpen = shouldOpen;
+
+            UpdateCollision();
+
+            if (doorRenderer != null)
+            {
+                doorRenderer.color =
+                    isOpen ? openColor : closedColor;
+            }
 
             UpdateMaterialProperties();
 
@@ -240,11 +248,14 @@ namespace Voltage
 
         private void UpdateMaterialProperties()
         {
-            if (poweredDoorMaterial == null)
+            if (poweredDoorMaterial == null ||
+                doorRenderer == null)
                 return;
 
-            doorRenderer.GetPropertyBlock(
-                visualProperties);
+            if (visualProperties == null)
+                visualProperties = new MaterialPropertyBlock();
+
+            doorRenderer.GetPropertyBlock(visualProperties);
 
             visualProperties.SetFloat(
                 DoorPoweredId,
@@ -262,21 +273,17 @@ namespace Voltage
                 DoorEmissionColorId,
                 emissionColor);
 
-            doorRenderer.SetPropertyBlock(
-                visualProperties);
+            doorRenderer.SetPropertyBlock(visualProperties);
         }
 
         private static Color ApplyBrightness(
             Color color,
             float brightness)
         {
-            float alpha =
-                color.a;
+            float alpha = color.a;
 
             color *= brightness;
-
-            color.a =
-                alpha;
+            color.a = alpha;
 
             return color;
         }
@@ -284,26 +291,16 @@ namespace Voltage
         private void OnValidate()
         {
             if (doorRenderer == null)
-                doorRenderer =
-                    GetComponent<SpriteRenderer>();
+                doorRenderer = GetComponent<SpriteRenderer>();
 
             if (doorCollider == null)
-                doorCollider =
-                    GetComponent<BoxCollider2D>();
+                doorCollider = GetComponent<BoxCollider2D>();
 
-            openPosition =
-                transform.position +
-                new Vector3(
-                    openOffset.x,
-                    openOffset.y,
-                    0f);
+            openDuration = Mathf.Max(0.1f, openDuration);
+            openSpeed = Mathf.Max(0f, openSpeed);
 
-            if (targetNode == null)
-            {
-                Debug.LogWarning(
-                    "Assign a target CircuitNode to PoweredDoor.",
-                    this);
-            }
+            // Avoid changing the door's position in Edit Mode.
+            // Its opening position is calculated in Awake().
         }
     }
 }
